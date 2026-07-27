@@ -21,6 +21,9 @@ fi
 # Ensure storage permissions
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
+# Patch Account.php to support CLI console commands where HTTP request/space is null
+sed -i "s/space()->account_default_password_algorithm->value/(space()?->account_default_password_algorithm?->value ?? 'SHA-256')/g" /var/www/html/app/Account.php || true
+
 # Run Laravel database migrations (create user and auth tables)
 echo "Running database migrations..."
 php artisan migrate --force || echo "Migration notice: Tables may already exist or need inspection."

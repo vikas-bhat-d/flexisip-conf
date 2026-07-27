@@ -63,6 +63,7 @@ services:
       - SIP_DOMAIN=${SIP_DOMAIN:-192.168.29.214}
     volumes:
       - ./config/flexisip/flexisip.conf:/etc/flexisip/flexisip.conf:ro
+      - ./config/flexisip/routes.conf:/etc/flexisip/routes.conf:ro
       - flexisip_proxy_logs:/var/log/flexisip
     ports:
       - "${FLEXISIP_SIP_PORT:-5060}:5060/udp"
@@ -94,7 +95,7 @@ services:
     ports:
       - "${FLEXISIP_CONFERENCE_PORT:-5062}:5062/udp"
       - "${FLEXISIP_CONFERENCE_PORT:-5062}:5062/tcp"
-    command: ["--server", "conference", "--configfile", "/etc/flexisip/conference.conf"]
+    command: ["--server", "conference", "-c", "/etc/flexisip/conference.conf"]
     networks:
       - flexisip-net
 
@@ -124,8 +125,10 @@ services:
       - REDIS_HOST=redis
       - REDIS_PASSWORD=${REDIS_PASSWORD:-RedisSecureCachePass789!}
       - APP_URL=${APP_URL:-http://192.168.29.214}
+      - APP_ROOT_HOST=${APP_ROOT_HOST:-192.168.29.214}
       - APP_KEY=${APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
     volumes:
+      - fam_webroot:/var/www/html
       - ./config/fam/.env:/var/www/html/.env:ro
       - fam_storage:/var/www/html/storage
     networks:
@@ -143,6 +146,7 @@ services:
       - flexisip-account-manager
     volumes:
       - ./config/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - fam_webroot:/var/www/html:ro
     ports:
       - "80:80"
       - "443:443"
@@ -158,6 +162,7 @@ volumes:
   flexisip_proxy_logs:
   flexisip_conference_logs:
   fam_storage:
+  fam_webroot:
 
 networks:
   flexisip-net:

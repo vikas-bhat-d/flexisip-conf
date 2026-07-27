@@ -35,4 +35,4 @@ EXPOSE 5060/udp 5060/tcp 5061/tcp 5062/udp 5062/tcp
 
 # Default entrypoint runs flexisip
 ENTRYPOINT ["flexisip"]
-CMD ["--server", "proxy", "--configfile", "/etc/flexisip/flexisip.conf"]
+CMD ["--server", "proxy", "-c", "/etc/flexisip/flexisip.conf"]
