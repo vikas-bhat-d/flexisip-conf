@@ -37,9 +37,11 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 # Set working directory
 WORKDIR /var/www/html
 
-# Clone official Belledonne Communications Flexisip Account Manager repository
-RUN git clone https://gitlab.linphone.org/BC/public/flexisip-account-manager.git . \
-    && git checkout main || git checkout master || true
+# Clone official Belledonne Communications Flexisip Account Manager repository from GitHub mirror
+# Extract the Laravel FlexiAPI subfolder into the webroot (/var/www/html)
+RUN git clone --depth 1 https://github.com/BelledonneCommunications/flexisip-account-manager.git /tmp/fam \
+    && cp -r /tmp/fam/flexiapi/. /var/www/html/ \
+    && rm -rf /tmp/fam
 
 # Install Composer dependencies
 RUN composer install --no-dev --optimize-autoloader --no-interaction

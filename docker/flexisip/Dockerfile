@@ -1,44 +1,38 @@
 # ==============================================================================
-# DOCKERFILE FOR FLEXISIP CORE (SIP PROXY & PRESENCE SERVER)
+# OFFICIAL LINPHONE FLEXISIP SERVER DOCKERFILE (Ubuntu 22.04 LTS Jammy)
+# Includes Proxy, Presence, and Conference Server suites (bc-flexisip)
 # ==============================================================================
-FROM debian:bookworm-slim
-
-LABEL maintainer="Vikas Bhat D & Antigravity"
-LABEL description="Linphone Flexisip Core Server (Proxy & Presence Server)"
+FROM ubuntu:22.04
 
 # Prevent interactive prompts during package installation
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install core utilities and dependencies for Belledonne repo
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    gnupg2 \
-    ca-certificates \
-    apt-transport-https \
-    lsb-release \
-    redis-tools \
-    default-mysql-client \
-    procps \
-    && rm -rf /var/lib/apt/lists/*
+# 1. Install prerequisites and Belledonne Communications official APT repository
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates \
+        gnupg \
+        wget \
+        curl \
+        libmariadb3 && \
+    wget -qO- https://download.linphone.org/snapshots/ubuntu/pubkey.gpg | gpg --dearmor -o /usr/share/keyrings/belledonne-archive-keyring.gpg && \
+    echo 'deb [signed-by=/usr/share/keyrings/belledonne-archive-keyring.gpg arch=amd64] https://download.linphone.org/snapshots/ubuntu jammy stable' > /etc/apt/sources.list.d/belledonne.list && \
+    apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+        bc-flexisip && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
-# Add Belledonne Communications official APT repository for Debian Bookworm
-RUN curl -fsSL https://linphone.org/snapshots/debian/repo.gpg.key | gpg --dearmor -o /usr/share/keyrings/belledonne-archive-keyring.gpg \
-    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/belledonne-archive-keyring.gpg] https://linphone.org/snapshots/debian bookworm main" > /etc/apt/sources.list.d/belledonne.list
+# Add flexisip binary to system PATH
+ENV PATH="${PATH}:/opt/belledonne-communications/bin"
 
-# Install flexisip server package with SOCI (SQL) and Redis modules
-RUN apt-get update && apt-get install -y --allow-unauthenticated --no-install-recommends \
-    flexisip \
-    && rm -rf /var/lib/apt/lists/*
+# Create directories for logs and runtime pid files
+RUN mkdir -p /var/log/flexisip /var/run/flexisip && \
+    chown -R root:root /var/log/flexisip /var/run/flexisip
 
-# Create directory for custom configuration and logs
-RUN mkdir -p /etc/flexisip /var/log/flexisip /opt/flexisip-scripts
+# Expose SIP UDP/TCP and SIPS TLS ports, plus standalone conference port
+EXPOSE 5060/udp 5060/tcp 5061/tcp 5062/udp 5062/tcp
 
-# Expose SIP UDP, TCP, and TLS ports
-EXPOSE 5060/udp 5060/tcp 5061/tcp
-
-# Healthcheck to verify SIP port responsiveness
-HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-    CMD pgrep flexisip || exit 1
-
+# Default entrypoint runs flexisip
 ENTRYPOINT ["flexisip"]
-CMD ["--config", "/etc/flexisip/flexisip.conf"]
+CMD ["--server", "proxy", "--configfile", "/etc/flexisip/flexisip.conf"]

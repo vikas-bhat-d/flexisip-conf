@@ -50,6 +50,7 @@ services:
     build:
       context: ./docker/flexisip
       dockerfile: Dockerfile
+    image: linphone-flexisip-server:2.6
     container_name: flexisip-proxy-presence
     restart: unless-stopped
     depends_on:
@@ -76,8 +77,9 @@ services:
   # ============================================================================
   flexisip-conference:
     build:
-      context: ./docker/flexisip-conference
+      context: ./docker/flexisip
       dockerfile: Dockerfile
+    image: linphone-flexisip-server:2.6
     container_name: flexisip-conference-server
     restart: unless-stopped
     depends_on:
@@ -92,6 +94,7 @@ services:
     ports:
       - "${FLEXISIP_CONFERENCE_PORT:-5062}:5062/udp"
       - "${FLEXISIP_CONFERENCE_PORT:-5062}:5062/tcp"
+    command: ["--server", "conference", "--configfile", "/etc/flexisip/conference.conf"]
     networks:
       - flexisip-net
 
