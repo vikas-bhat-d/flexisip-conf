@@ -1,112 +1,195 @@
-# Linphone Flexisip & Account Manager Ecosystem (Docker Compose Setup)
+# Linphone Private Flexisip Server Stack
 
-A complete, production-ready, modular Docker Compose deployment for setting up a private **Linphone VoIP Ecosystem** configured for IP address **`192.168.29.214`** with **Simple Password Authentication**.
-
-## Architecture & Container Services
-
-This project deploys 6 orchestrated containers inside an isolated Docker bridge network (`flexisip-net`):
-
-```mermaid
-graph TD
-    Client[Linphone Client 192.168.29.214] -->|HTTPS Provisioning & API| Nginx[flexisip-web-proxy :80/:443]
-    Client -->|SIP / SIPS / RTP| Proxy[flexisip-proxy-presence :5060/:5061]
-    
-    Proxy -->|Forward Group Calls| Conf[flexisip-conference-server :5062]
-    Conf -->|Auth / Session| Redis[flexisip-redis :6379]
-    Proxy -->|Auth & Routing Queries| FAM[flexisip-account-manager - FlexiAPI]
-    Proxy -->|Session & Presence Storage| Redis
-    
-    Nginx -->|FastCGI / HTTP| FAM
-    FAM -->|User Accounts & Simple Auth DB| DB[(flexisip-mariadb :3306)]
-```
-
-### The 3 Core Flexisip Images
-1. **`flexisip-proxy-presence` (`./docker/flexisip`)**: The core SIP proxy and presence server. Handles client SIP registration, message routing, presence status monitoring (Online/Busy/Away), and authenticates users via HTTP requests to the Flexisip Account Manager.
-2. **`flexisip-conference-server` (`./docker/flexisip-conference`)**: A dedicated, independent SFU (Selective Forwarding Unit) conference server image listening on port 5062. Decoupled from the core proxy to efficiently handle multi-party audio and video conference rooms.
-3. **`flexisip-account-manager` (`./docker/fam`)**: A PHP 8.2 / Laravel application (FlexiAPI) managing user creation, remote provisioning URLs, QR code generation, and simple password authentication.
-
-### Supporting Services
-4. **`flexisip-mariadb`**: MariaDB database storing user accounts, credentials, and domain configurations.
-5. **`flexisip-redis`**: High-performance cache for ephemeral SIP registrations, presence state pub/sub, and session data.
-6. **`flexisip-web-proxy` (Nginx)**: Serves the Account Manager web interface and remote provisioning API endpoints to Linphone clients.
+A complete, self-hosted, Docker-based private SIP server deployment for Linphone clients. This setup integrates official **Belledonne Communications** components into a clean microservices architecture, including the **Flexisip Core Proxy**, **Flexisip Conference Server**, **Flexisip Account Manager (FAM / FlexiAPI)**, **MariaDB**, and **Redis**.
 
 ---
 
-## Getting Started
+## 🏛️ System Architecture & Services
 
-### 1. Configuration (`.env`)
-The IP address is pre-configured to **`192.168.29.214`** in the `.env` file. You can adjust ports, database passwords, or auth parameters directly in `.env`:
-```ini
-HOST_IP=192.168.29.214
-SIP_DOMAIN=192.168.29.214
-AUTH_METHOD=simple
+The system is organized into 6 interconnected Docker containers defined in `docker-compose.yml`:
+
+```
++-----------------------------------------------------------------------------------+
+|                           LINPHONE CLIENT (Desktop / Mobile)                      |
++-----------------------------------------------------------------------------------+
+         | (SIP Register / Call - TCP 5065)          | (HTTP Web UI / Provisioning - 80)
+         v                                           v
++---------------------------------+         +---------------------------------------+
+|  flexisip-proxy-presence        |         |  flexisip-web-proxy (Nginx)           |
+|  (Flexisip Core 2.6+ - Port     |         |  (Serves static files & FastCGI)      |
+|  5060 mapped to Host 5065)      |         +---------------------------------------+
++---------------------------------+                             |
+         |                                                      v
+         | (SIP Conference Routing)                 +---------------------------------------+
+         v                                          |  flexisip-account-manager (FAM)       |
++---------------------------------+                 |  (Laravel FlexiAPI - Port 9000)       |
+|  flexisip-conference            |                 +---------------------------------------+
+|  (Standalone SFU Audio/Video)   |                             |
++---------------------------------+                             |
+         |                                                      |
+         +--------------------------+---------------------------+
+                                    |
+                                    v
+            +-----------------------------------------------+
+            |    DATABASE & CACHE LAYER                     |
+            |    - mariadb (MySQL Auth & User Accounts)     |
+            |    - redis (Registrar Cache & Sessions)       |
+            +-----------------------------------------------+
 ```
 
-### 2. Initialization & Verification
-On Windows PowerShell, run the setup helper to verify dependencies and configuration syntax:
+### Container Breakdown
+1. **`flexisip-mariadb`**: Stores user accounts, SHA-256 password hashes, domain spaces, and SIP credentials.
+2. **`flexisip-redis`**: Caches active SIP registrations and Laravel user sessions.
+3. **`flexisip-account-manager`**: Official Laravel FlexiAPI REST backend. Handles user registration, authentication, database migrations, and XML remote provisioning.
+4. **`flexisip-proxy-presence`**: The main SIP server. Handles user authentication against MariaDB (`SOCI` MySQL plugin), caches registrations in Redis, and routes calls/presence messages.
+5. **`flexisip-conference`**: Dedicated SFU server for multi-party audio and video group conferences.
+6. **`flexisip-web-proxy`**: Nginx web server on port `80` that exposes the Account Manager web interface and provisioning endpoints to browsers and Linphone clients.
+
+---
+
+## 🚀 Quick Start & Lifecycle Commands
+
+### 1. Build and Start the Setup
+Open PowerShell or Terminal in this folder and run:
 ```powershell
-.\scripts\init-setup.ps1
+docker compose up -d --build
 ```
+*This downloads dependencies, builds the Account Manager from official GitHub sources, initializes the MariaDB database, runs automatic migrations, and starts all 6 servers.*
 
-### 3. Building & Launching the Containers
-To build the Docker images and start all 6 services in detached mode, run:
-```powershell
-docker compose up --build -d
-```
-Check that all containers are healthy and running:
+### 2. Check Container Health and Logs
+To see the status of all containers:
 ```powershell
 docker compose ps
 ```
-
----
-
-## Simple Password Authentication & User Setup
-
-This deployment is configured for **Simple Password Authentication**. When a Linphone client registers:
-1. The client sends a SIP `REGISTER` request to `192.168.29.214:5060`.
-2. `flexisip-proxy-presence` queries the Account Manager (`http://flexisip-account-manager/api/flexisip/auth`) to verify the user's password digest stored in MariaDB.
-3. Upon success, the session is cached in Redis and the user becomes reachable.
-
-### Creating Users via Flexisip Account Manager (CLI)
-You can create new SIP accounts using Laravel artisan commands inside the account manager container:
+To view real-time logs from the SIP proxy or Account Manager:
 ```powershell
-docker compose exec flexisip-account-manager php artisan account:create alice SimpleStrongPassword123! --domain=192.168.29.214
-docker compose exec flexisip-account-manager php artisan account:create bob SimpleStrongPassword123! --domain=192.168.29.214
-```
-
----
-
-## Connecting Linphone Mobile & Desktop Clients
-
-### Option A: Manual SIP Account Setup
-In your Linphone application, add a new SIP account with:
-- **Username**: `alice`
-- **SIP Domain**: `192.168.29.214`
-- **Password**: `SimpleStrongPassword123!`
-- **Transport**: `UDP`, `TCP`, or `TLS` (Port 5060/5061)
-
-### Option B: Remote Provisioning & QR Codes
-Open your web browser and navigate to:
-`http://192.168.29.214`
-
-From the Flexisip Account Manager web dashboard, users can generate remote provisioning URLs and scan QR codes directly from the Linphone mobile app for instant automatic setup!
-
----
-
-## Logs & Debugging
-
-View real-time logs for individual components:
-```powershell
-# Core Proxy & Presence logs
 docker compose logs -f flexisip-proxy
-
-# Conference Server logs
-docker compose logs -f flexisip-conference
-
-# Flexisip Account Manager logs
 docker compose logs -f flexisip-account-manager
 ```
-To stop all services:
+
+### 3. Restart Services After Making Changes
+If you edit any configuration file in the `config/` directory, apply your changes by restarting the affected service:
+```powershell
+# Restart SIP Proxy after editing flexisip.conf
+docker compose restart flexisip-proxy
+
+# Restart Account Manager after editing .env
+docker compose restart flexisip-account-manager
+
+# Restart Nginx after editing default.conf
+docker compose restart nginx
+```
+
+### 4. Completely Stop or Recreate the Stack
+To stop and remove containers (preserving database data):
 ```powershell
 docker compose down
 ```
+To wipe everything (including database volumes) for a fresh rebuild:
+```powershell
+docker compose down -v
+docker compose up -d --build --force-recreate
+```
+
+---
+
+## 👤 Managing Accounts & Web UI
+
+### Option A: The Web Admin Panel (Recommended)
+You can manage users, view call statistics, and configure settings directly in your web browser:
+1. Open your browser and navigate to: **`http://192.168.29.214/login`** *(Replace IP if your server IP changes)*.
+2. Log in using your admin credentials:
+   - **Username**: `vikas`
+   - **Password**: `SimpleStrongPassword123!`
+3. In the dashboard, you can create new users, activate/deactivate accounts, and generate QR codes.
+
+### Option B: Command Line User Creation
+To create admin or test user accounts directly from your terminal:
+```powershell
+docker compose exec flexisip-account-manager php artisan accounts:create-admin-account -u <username> -p <password> -d 192.168.29.214 --no-interaction
+```
+*Example:*
+```powershell
+docker compose exec flexisip-account-manager php artisan accounts:create-admin-account -u testuser -p SecretPass123! -d 192.168.29.214 --no-interaction
+```
+
+### Option C: Activating Unconfirmed Accounts
+By security design in Belledonne's FlexiAPI, accounts created via web registration default to **inactive (`activated = 0`)** until approved. To instantly activate a user via database command:
+```powershell
+docker compose exec mariadb mysql -u flexisip_user -pSimpleStrongPassword123! -D flexisip_account_manager -e "UPDATE accounts SET activated = 1 WHERE username = 'testuser';"
+```
+
+---
+
+## 📱 Connecting Your Linphone App
+
+When configuring Linphone Desktop or Mobile to connect to your private server, use the following exact settings:
+
+### Manual SIP Profile Configuration
+In Linphone, select **"Use a SIP Account"** (or **"Manual Configuration"**) and enter:
+
+| Field | What to enter | Why this value? |
+| :--- | :--- | :--- |
+| **Username** | `vikas` *(or `vikas2`)* | Your registered SIP username |
+| **SIP Domain** | `192.168.29.214` | Your server's domain/IP space |
+| **Password** | `SimpleStrongPassword123!` | Your account password |
+| **Transport** | **TCP** | Most reliable protocol for local/docker SIP |
+| **Registrar / Proxy** | `sip:192.168.29.214:5065;transport=tcp` | **Port 5065** maps to Docker container port 5060 |
+
+> [!IMPORTANT]
+> **Why port `5065`?** When running Linphone Desktop on the same Windows computer as Docker, Windows Linphone binds to local port `5060`. To prevent port collisions, Docker exposes the Flexisip proxy on port `5065`. Specifying `:5065` in the Registrar URI tells Linphone exactly where to route authentication requests!
+
+### Automatic Remote Provisioning
+To configure Linphone automatically without typing server addresses:
+1. In Linphone, go to **Settings** -> **Fetch Remote Configuration** (or tap **Assistant** -> **Fetch remote configuration**).
+2. Enter the provisioning URI:
+   ```text
+   http://192.168.29.214/provisioning
+   ```
+3. Linphone will download the XML configuration file and apply your domain and proxy settings automatically.
+
+---
+
+## 🛠️ Configuration Directory Guide
+
+All editable server configurations are isolated in the `config/` directory for simple maintenance and backups:
+
+```
+config/
+├── fam/
+│   └── .env                 <-- FlexiAPI Account Manager official environment variables
+├── flexisip/
+│   ├── flexisip.conf        <-- Flexisip Core Proxy main configuration (Auth, Redis, Transports)
+│   └── routes.conf          <-- Conference server routing rules (module::Router)
+└── nginx/
+    └── default.conf         <-- Nginx reverse proxy rules and FastCGI webroot mounting
+```
+
+### Key Configuration Parameters to Know
+* **Changing the Server IP (`192.168.29.214`)**:
+  If you move this setup to another machine or change your local network IP:
+  1. Open `config/fam/.env` and update `APP_URL`, `APP_ROOT_HOST`, `APP_SIP_DOMAIN`, and `ACCOUNT_PROXY_REGISTRAR_ADDRESS`.
+  2. Open `config/flexisip/flexisip.conf` and update `aliases` and `auth-domains`.
+  3. Run:
+     ```powershell
+     docker compose exec flexisip-account-manager php artisan spaces:import-configuration-from-dot-env <NEW_IP> --no-interaction
+     docker compose restart
+     ```
+* **Password Hashing Algorithm**:
+  In `config/flexisip/flexisip.conf`, authentication algorithms are defined under `[module::Authentication]`:
+  ```ini
+  available-algorithms=MD5 SHA-256
+  ```
+  *This ensures compatibility with both standard MD5 SIP challenges and secure SHA-256 hashes generated by FlexiAPI.*
+
+---
+
+## 🔍 Troubleshooting & Common Fixes
+
+| Symptom | Cause | Solution |
+| :--- | :--- | :--- |
+| **`401 Unauthorized` / `403 Forbidden` during SIP Login** | Account is not marked as active in DB, or algorithm mismatch | 1. Ensure `available-algorithms=MD5 SHA-256` is in `flexisip.conf`.<br>2. Activate account in DB: `UPDATE accounts SET activated = 1 WHERE username = 'vikas';` |
+| **Web UI returns `503 Service Unavailable`** | `APP_ROOT_HOST` is missing or mismatched in `.env` | Ensure `APP_ROOT_HOST=192.168.29.214` is set in `config/fam/.env` and matches the URL in your browser bar. |
+| **Web UI returns `404 Not Found` without styling** | Nginx cannot read Laravel `/public` folder | Fixed via shared volume `fam_webroot:/var/www/html`. If rebuilding, run `docker compose up -d --force-recreate nginx`. |
+| **Linphone cannot connect (Timeout / No response)** | Port collision or wrong port specified | 1. Ensure you specify `:5065` in your Registrar URI.<br>2. Verify Windows Firewall allows inbound TCP/UDP on port 5065. |
+| **`Command "account:create" is ambiguous` in CLI** | Wrong Laravel console command syntax | Always use plural `accounts:create-admin-account` in FlexiAPI. |

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns="http://www.linphone.org/xsds/lpconfig.xsd">
+
+    <section name="misc">
+        <entry name="contacts-vcard-list">http://192.168.29.214/contacts/vcard</entry>
+    </section>
+
+    <section name="ui">
+        <entry name="super">0</entry>
+        <entry name="disable_chat_feature">0</entry>
+        <entry name="disable_meetings_feature">0</entry>
+        <entry name="disable_broadcast_feature">1</entry>
+        <entry name="hide_settings">0</entry>
+        <entry name="hide_account_settings">0</entry>
+        <entry name="disable_call_recordings_feature">0</entry>
+        <entry name="only_display_sip_uri_username">0</entry>
+        <entry name="assistant_hide_create_account">0</entry>
+        <entry name="assistant_disable_qr_code">0</entry>
+        <entry name="assistant_hide_third_party_account">0</entry>
+        <entry name="max_account">1</entry>
+    </section>
+
+    <section name="proxy_0">
+        <entry name="reg_identity">sip:vikas@192.168.29.214</entry>
+        <entry name="reg_proxy">sip:192.168.29.214;transport=tcp</entry>
+        <entry name="reg_route">sip:192.168.29.214;transport=tcp</entry>
+        <entry name="reg_sendregister">1</entry>
+        <entry name="reg_expires">600</entry>
+        <entry name="dial_prefix"></entry>
+        <entry name="avpf">0</entry>
+        <entry name="quality_reporting_collector"></entry>
+    </section>
+
+    <section name="auth_info_0">
+        <entry name="username">vikas</entry>
+        <entry name="userid">vikas</entry>
+        <entry name="domain">192.168.29.214</entry>
+        <entry name="realm">192.168.29.214</entry>
+        <entry name="algorithm">SHA-256</entry>
+        <entry name="ha1">f29be96952a33e606e7803d462f3fa3a3ccdbcb6861b36ed0e791a4d5b644f96</entry>
+    </section>
+
+</config>

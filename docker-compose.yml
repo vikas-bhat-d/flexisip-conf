@@ -74,28 +74,41 @@ services:
 
   # ============================================================================
   # 4. STANDALONE CONFERENCE SERVER (flexisip-conference)
-  # Dedicated SFU server handling multi-party audio and video calls
+  # Uses the SEPARATE bc-flexisip-conference package — NOT the same as the proxy.
+  # Binary: /opt/belledonne-communications/flexisip-conference/bin/flexisip-conference
+  # It listens on port 6064 (TCP) internally and communicates with the proxy.
+  # Ref: https://wiki.linphone.org/xwiki/wiki/public/view/Flexisip/Conference%20server/
   # ============================================================================
   flexisip-conference:
     build:
-      context: ./docker/flexisip
+      context: ./docker/flexisip-conference
       dockerfile: Dockerfile
-    image: linphone-flexisip-server:2.6
+    image: linphone-flexisip-conference:1.0
     container_name: flexisip-conference-server
     restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
+      mariadb:
+        condition: service_healthy
+      flexisip-proxy:
+        condition: service_started
     environment:
       - HOST_IP=${HOST_IP:-192.168.29.214}
       - SIP_DOMAIN=${SIP_DOMAIN:-192.168.29.214}
+      - DB_HOST=mariadb
+      - DB_DATABASE=${DB_DATABASE:-flexisip_account_manager}
+      - DB_USERNAME=${DB_USERNAME:-flexisip_user}
+      - DB_PASSWORD=${DB_PASSWORD:-SimpleStrongPassword123!}
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-RedisSecureCachePass789!}
     volumes:
-      - ./config/flexisip/conference.conf:/etc/flexisip/conference.conf:ro
-      - flexisip_conference_logs:/var/log/flexisip
-    ports:
-      - "${FLEXISIP_CONFERENCE_PORT:-5062}:5062/udp"
-      - "${FLEXISIP_CONFERENCE_PORT:-5062}:5062/tcp"
-    command: ["--server", "conference", "-c", "/etc/flexisip/conference.conf"]
+      # Mount the TEMPLATE — entrypoint script runs envsubst to expand ${VAR} before start
+      - ./config/flexisip-conference/flexisip-conference.conf.template:/etc/opt/belledonne-communications/flexisip-conference/flexisip-conference.conf.template:ro
+      - flexisip_conference_logs:/var/log/flexisip-conference
+    # Port 6064: internal SIP TCP port — only reachable by flexisip-proxy within Docker network
+    expose:
+      - "6064"
     networks:
       - flexisip-net
 

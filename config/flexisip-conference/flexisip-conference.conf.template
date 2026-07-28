@@ -1,0 +1,54 @@
+##############################################################################
+# FLEXISIP CONFERENCE SERVER CONFIGURATION TEMPLATE
+# Package: bc-flexisip-conference v1.0
+# This file uses ${VAR} placeholders substituted by docker-entrypoint.sh
+#
+# Ref: https://wiki.linphone.org/xwiki/wiki/public/view/Flexisip/Conference%20server/Configuration/
+##############################################################################
+
+[conference-server]
+
+# The conference server listens on this internal TCP address.
+# It only needs to talk to the proxy — NOT exposed to the outside world.
+transport=sip:0.0.0.0:6064;transport=tcp
+
+# SIP URIs clients use to create conferences.
+# Defines which SIP domains this conference server manages.
+conference-factory-uris=sip:conference-factory@${SIP_DOMAIN}
+
+# Template focus URI — a unique 'conf-id' param is appended at runtime.
+conference-focus-uris=sip:conference-focus@${SIP_DOMAIN}
+
+# Send all outgoing SIP requests through the proxy.
+# 'flexisip-proxy' resolves to the proxy container via Docker internal DNS.
+outbound-proxy=sip:flexisip-proxy:5060;transport=tcp
+
+# SFU mode: forward streams without decoding/encoding (required for E2E encryption).
+audio-engine-mode=sfu
+video-engine-mode=sfu
+
+# Supported media types
+supported-media-types=audio video text
+
+# Chatroom/conference persistence database (shared MariaDB)
+database-backend=mysql
+database-connection-string=db='${DB_DATABASE}' user='${DB_USERNAME}' password='${DB_PASSWORD}' host='${DB_HOST}' port='3306'
+
+##############################################################################
+# AUTHORIZATION — Use 'static' mode (not deprecated 'legacy')
+# Ref: auth-domains-mode=legacy was removed in Flexisip v2.6.0
+##############################################################################
+[module::Authorization]
+enabled=true
+auth-domains-mode=static
+auth-domains=${SIP_DOMAIN} localhost
+
+##############################################################################
+# REGISTRAR — Conference server needs access to the same Redis Registrar
+# as the proxy to resolve registered user addresses for SIP routing.
+##############################################################################
+[module::Registrar]
+db-implementation=redis
+redis-server-domain=${REDIS_HOST}
+redis-server-port=6379
+redis-auth-password=${REDIS_PASSWORD}
