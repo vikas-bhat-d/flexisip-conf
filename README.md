@@ -139,14 +139,24 @@ In Linphone, select **"Use a SIP Account"** (or **"Manual Configuration"**) and 
 > [!IMPORTANT]
 > **Why port `5065`?** When running Linphone Desktop on the same Windows computer as Docker, Windows Linphone binds to local port `5060`. To prevent port collisions, Docker exposes the Flexisip proxy on port `5065`. Specifying `:5065` in the Registrar URI tells Linphone exactly where to route authentication requests!
 
-### Automatic Remote Provisioning
-To configure Linphone automatically without typing server addresses:
-1. In Linphone, go to **Settings** -> **Fetch Remote Configuration** (or tap **Assistant** -> **Fetch remote configuration**).
-2. Enter the provisioning URI:
-   ```text
-   http://192.168.29.214/provisioning
-   ```
-3. Linphone will download the XML configuration file and apply your domain and proxy settings automatically.
+### Automatic Remote Provisioning (QR Code / Link)
+The Account Manager (FlexiAPI) allows users to scan a QR code or paste a URL to automatically configure their Linphone app with their username, password, and proxy settings.
+
+#### 1. Server Configuration (Required ONCE)
+By default, the global `proxy_0` configuration is empty or might be missing the `overwrite` flag. You must inject the proper proxy settings into the database so the generated XML contains the SIP routing information. Run this PHP script inside the FAM container to properly format the settings (using quotes to prevent INI parsing issues) and enable overwriting:
+```powershell
+docker compose exec flexisip-account-manager bash -c "php artisan tinker --execute=\"\$s = App\Space::first(); \$s->custom_provisioning_entries = \\\"[proxy_0]\nreg_proxy=\\\\\\\"<sip:192.168.29.214:5065;transport=tcp>\\\\\\\"\nreg_route=\\\\\\\"<sip:192.168.29.214:5065;transport=tcp>\\\\\\\"\nreg_sendregister=1\npublish=1\n\\\"; \$s->custom_provisioning_overwrite_all = 1; \$s->save(); echo 'Provisioning Fixed!';\""
+```
+*(Note: If the bash command throws syntax errors in your terminal, you can also set `custom_provisioning_overwrite_all` to `1` and add the `[proxy_0]` INI block directly in the FAM Web UI under Settings -> Spaces -> Custom Provisioning, making sure to wrap the `<sip...>` addresses in double quotes).*
+
+#### 2. Provisioning Users
+1. Log into the FAM Admin Panel (`http://192.168.29.214/`).
+2. Go to **Accounts** -> Create or select a user account.
+3. Generate a **Provisioning Token / QR Code**.
+4. In the Linphone app, scan the QR code or paste the URL (e.g., `http://192.168.29.214/provisioning/XYZ123`).
+
+> [!WARNING]
+> Provisioning URLs/Tokens are **strictly one-time use** for security. If you test the URL in your browser or with `curl` first, it will be instantly consumed (returning a `404 Not Found` error thereafter), and it will fail to load in Linphone. Generate a fresh URL and provide it directly to the app.
 
 ---
 
@@ -192,4 +202,6 @@ config/
 | **Web UI returns `503 Service Unavailable`** | `APP_ROOT_HOST` is missing or mismatched in `.env` | Ensure `APP_ROOT_HOST=192.168.29.214` is set in `config/fam/.env` and matches the URL in your browser bar. |
 | **Web UI returns `404 Not Found` without styling** | Nginx cannot read Laravel `/public` folder | Fixed via shared volume `fam_webroot:/var/www/html`. If rebuilding, run `docker compose up -d --force-recreate nginx`. |
 | **Linphone cannot connect (Timeout / No response)** | Port collision or wrong port specified | 1. Ensure you specify `:5065` in your Registrar URI.<br>2. Verify Windows Firewall allows inbound TCP/UDP on port 5065. |
+| **Provisioning link returns 404 Not Found** | The token was already consumed | Tokens are strictly single-use. Generate a fresh link/QR code in the FAM Admin panel and do not test it in your browser/curl first. |
+| **Provisioning link doesn't configure SIP proxy** | DB is missing `[proxy_0]` config or `overwrite=true` | Run the `php artisan tinker` injection script provided in the "Automatic Remote Provisioning" section. |
 | **`Command "account:create" is ambiguous` in CLI** | Wrong Laravel console command syntax | Always use plural `accounts:create-admin-account` in FlexiAPI. |

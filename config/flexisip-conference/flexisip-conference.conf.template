@@ -10,7 +10,7 @@
 
 # The conference server listens on this internal TCP address.
 # It only needs to talk to the proxy — NOT exposed to the outside world.
-transport=sip:0.0.0.0:6064;transport=tcp
+transport=sip:flexisip-conference:6064;transport=tcp
 
 # SIP URIs clients use to create conferences.
 # Defines which SIP domains this conference server manages.
